@@ -1,6 +1,6 @@
 # ANNIE — Hoja de ruta
 
-## Fase 1 — Fundación
+## Fase 1 — Fundación (implementada; pendiente validar Flutter y Android)
 
 **Alcance:** estructura Flutter Android y FastAPI, configuración por entorno,
 base declarativa SQLAlchemy sin conexión y endpoint de salud.
@@ -11,8 +11,10 @@ versionan entornos virtuales ni secretos.
 
 ## Fase 2 — Persistencia y cuentas
 
-**Alcance:** validar el flujo de Auth de Supabase, modelos, migraciones y
-autorización por usuario antes de habilitar CRUD del armario.
+**Alcance:** Supabase Auth en Flutter, cliente Dio con interceptor de sesión,
+verificación de JWT en FastAPI, conexión a PostgreSQL, modelos SQLAlchemy,
+migraciones Alembic y autorización por usuario antes de habilitar CRUD del
+armario.
 
 **Aceptación:** migraciones reproducibles; peticiones sin identidad válida se
 rechazan; un usuario no puede leer ni modificar los datos de otro; secretos solo
@@ -20,16 +22,18 @@ en configuración del servidor.
 
 ## Fase 3 — Armario e imágenes
 
-**Alcance:** alta, listado paginado y detalle de prendas; carga privada de
-fotografías y generación de miniaturas.
+**Alcance:** alta, listado paginado y detalle de prendas; compresión en el
+dispositivo, subida directa a Storage privado con RLS, miniaturas y caché de
+imágenes.
 
 **Aceptación:** la lista no descarga originales en bloque; errores de carga son
 recuperables; las imágenes privadas no pueden leerse sin autorización.
 
 ## Fase 4 — Análisis asistido
 
-**Alcance:** análisis de imágenes asíncrono, validación de resultados y edición
-de atributos sugeridos.
+**Alcance:** capa de proveedor de IA con adaptador DeepSeek (`deepseek-flash`),
+análisis de imágenes asíncrono, avisos de calidad de foto, validación de
+resultados y edición de atributos sugeridos.
 
 **Aceptación:** abrir el armario no dispara análisis; fallos no pierden la
 prenda; resultados se validan y pueden corregirse manualmente.

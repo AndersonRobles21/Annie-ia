@@ -1,30 +1,64 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:annie_mobile/main.dart';
+import 'package:annie_mobile/app/app.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  Future<void> pumpApp(WidgetTester tester) async {
+    await tester.pumpWidget(const ProviderScope(child: AnnieApp()));
+    await tester.pumpAndSettle();
+  }
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  testWidgets('muestra el inicio con prendas de demostración', (
+    tester,
+  ) async {
+    await pumpApp(tester);
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    expect(find.text('¿Cómo es tu día?'), findsOneWidget);
+    expect(find.text('Agregadas recientemente'), findsOneWidget);
+    expect(find.textContaining('Flutter Demo'), findsNothing);
+  });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  testWidgets('la navegación abre la lista de outfits', (tester) async {
+    await pumpApp(tester);
+
+    await tester.tap(find.text('Outfits').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Oficina luminosa'), findsOneWidget);
+    expect(
+      tester.widget<IndexedStack>(find.byType(IndexedStack)).index,
+      2,
+    );
+  });
+
+  testWidgets('el filtro de favoritas solo muestra prendas favoritas', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+
+    await tester.tap(find.text('Armario').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Favoritas'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('5 prendas'), findsOneWidget);
+    expect(find.text('Favoritas'), findsWidgets);
+  });
+
+  testWidgets('el perfil permite cambiar a tema oscuro', (tester) async {
+    await pumpApp(tester);
+
+    await tester.tap(find.text('Perfil').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Apariencia'), findsOneWidget);
+    await tester.tap(find.text('Oscuro'));
+    await tester.pumpAndSettle();
+
+    expect(
+      Theme.of(tester.element(find.text('Apariencia'))).brightness,
+      Brightness.dark,
+    );
   });
 }

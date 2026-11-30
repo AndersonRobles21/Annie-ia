@@ -1,0 +1,178 @@
+/* ==========================================================================
+   ANNIE — Design tokens
+   Única fuente de colores, tipografía, espaciados, radios, sombras y
+   movimiento. Ningún otro archivo debe usar valores literales de color.
+   Equivalencia Flutter: ver DESIGN_SYSTEM.md (ColorScheme / ThemeExtension).
+   ========================================================================== */
+
+:root {
+  /* ---- Paleta de marca (fija en ambos temas) ---- */
+  --brand-purple: #6B3FA0;
+  --brand-purple-dark: #43265F;
+  --brand-lavender: #EDE5F5;
+  --brand-warm: #FAF8F5;
+  --brand-white: #FFFFFF;
+  --brand-ink: #29252D;
+  --brand-line: #EAE5EB;
+
+  /* ---- Colores semánticos: tema claro ---- */
+  --color-bg: var(--brand-warm);
+  --color-surface: var(--brand-white);
+  --color-surface-2: #F5F1F8;
+  --color-surface-3: #EEE8F3;
+  --color-text: var(--brand-ink);
+  --color-text-muted: #6B6570;
+  --color-text-subtle: #8F8895;
+  --color-border: var(--brand-line);
+  --color-border-strong: #D6CEDC;
+
+  --color-primary: var(--brand-purple);
+  --color-primary-hover: #5C3590;
+  --color-on-primary: var(--brand-white);
+  --color-primary-container: var(--brand-lavender);
+  --color-on-primary-container: var(--brand-purple-dark);
+  --color-hero: var(--brand-purple-dark);
+  --color-on-hero: var(--brand-white);
+
+  --color-favorite: #C2416B;
+  --color-rating: #D49A1F;
+  --color-success: #2E7D5B;
+  --color-success-container: #E3F2EA;
+  --color-warning: #9A6A12;
+  --color-warning-container: #FBF0D9;
+  --color-danger: #B3261E;
+  --color-danger-container: #FBE4E2;
+
+  --color-scrim: rgba(28, 20, 36, 0.48);
+  --color-focus: #8E63C9;
+
+  /* Etiquetas de categoría (texto y fondo suave) */
+  --cat-tops: #7B52B3;
+  --cat-bottoms: #366C8F;
+  --cat-dresses: #B0563A;
+  --cat-outerwear: #8A6532;
+  --cat-shoes: #4E6B4A;
+  --cat-accessories: #A8436A;
+  --cat-mix: 14%;
+
+  /* Avatar */
+  --avatar-base: #E4DAEC;
+  --avatar-base-line: #CFC2DA;
+  --avatar-hair: #3B2A33;
+  --avatar-stage: #F1EBF5;
+
+  /* ---- Tipografía ---- */
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  --text-xs: 0.75rem;    /* 12 */
+  --text-sm: 0.8125rem;  /* 13 */
+  --text-md: 0.9375rem;  /* 15 */
+  --text-lg: 1.0625rem;  /* 17 */
+  --text-xl: 1.375rem;   /* 22 */
+  --text-2xl: 1.75rem;   /* 28 */
+  --text-3xl: 2.125rem;  /* 34 */
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  --leading-tight: 1.2;
+  --leading-normal: 1.45;
+
+  /* ---- Espaciado (base 4) ---- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  --gutter: var(--space-4);
+
+  /* ---- Radios ---- */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-2xl: 32px;
+  --radius-full: 999px;
+
+  /* ---- Sombras (tinte ciruela) ---- */
+  --shadow-1: 0 1px 2px rgba(67, 38, 95, 0.06), 0 1px 3px rgba(67, 38, 95, 0.05);
+  --shadow-2: 0 4px 14px rgba(67, 38, 95, 0.09);
+  --shadow-3: 0 12px 32px rgba(67, 38, 95, 0.16);
+
+  /* ---- Tamaños de componentes ---- */
+  --touch-target: 48px;
+  --app-bar-height: 64px;
+  --bottom-nav-height: 72px;
+  --rail-width: 96px;
+  --content-max: 1180px;
+  --fab-size: 56px;
+
+  /* ---- Movimiento ---- */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-emphasized: cubic-bezier(0.3, 0, 0, 1.15);
+  --duration-short: 150ms;
+  --duration-medium: 260ms;
+  --duration-long: 420ms;
+
+  color-scheme: light;
+}
+
+/* ---- Tema oscuro ---- */
+:root[data-theme="dark"] {
+  --color-bg: #141117;
+  --color-surface: #1D1921;
+  --color-surface-2: #252029;
+  --color-surface-3: #2F2934;
+  --color-text: #F0EBF3;
+  --color-text-muted: #B8AFBF;
+  --color-text-subtle: #8D8494;
+  --color-border: #342D3A;
+  --color-border-strong: #463E4D;
+
+  --color-primary: #C7A8EE;
+  --color-primary-hover: #D6BEF4;
+  --color-on-primary: #2A1640;
+  --color-primary-container: #43265F;
+  --color-on-primary-container: #EDE5F5;
+  --color-hero: #2C1A3F;
+  --color-on-hero: #F4EEF9;
+
+  --color-favorite: #F08AA8;
+  --color-rating: #F0BE52;
+  --color-success: #7FCBA4;
+  --color-success-container: #1E3A2D;
+  --color-warning: #F0C06A;
+  --color-warning-container: #3A2E17;
+  --color-danger: #F2A49E;
+  --color-danger-container: #4A1F1C;
+
+  --color-scrim: rgba(0, 0, 0, 0.6);
+  --color-focus: #C7A8EE;
+
+  --cat-tops: #C3A4EC;
+  --cat-bottoms: #8EC1E2;
+  --cat-dresses: #EDA58C;
+  --cat-outerwear: #DDB77E;
+  --cat-shoes: #A8C9A2;
+  --cat-accessories: #F0A0BE;
+  --cat-mix: 20%;
+
+  --avatar-base: #4A4152;
+  --avatar-base-line: #5C5266;
+  --avatar-hair: #1A1216;
+  --avatar-stage: #231E27;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 4px 14px rgba(0, 0, 0, 0.45);
+  --shadow-3: 0 12px 32px rgba(0, 0, 0, 0.55);
+
+  color-scheme: dark;
+}

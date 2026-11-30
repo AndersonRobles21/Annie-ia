@@ -1,3 +1,7 @@
 -r requirements.txt
+# starlette.testclient (usado por fastapi.testclient) admite httpx2 desde
+# Starlette 1.6 y marca httpx como obsoleto. Se fija ese mínimo porque el rango
+# de FastAPI en requirements.txt también acepta versiones con Starlette anterior.
+starlette>=1.6,<2.0
 httpx2>=2.16,<3.0
 pytest>=8.0,<10.0

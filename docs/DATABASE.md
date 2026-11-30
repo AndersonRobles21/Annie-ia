@@ -1,8 +1,8 @@
 # ANNIE — Diseño inicial de datos
 
-La base propuesta es PostgreSQL. Supabase administrará el servicio; SQLAlchemy
-representará los modelos y las migraciones versionarán los cambios de esquema.
-En la fase 1 no se configura ni se abre una conexión. `backend/.env.example`
+La base es PostgreSQL administrado por Supabase. SQLAlchemy representa los
+modelos y Alembic versiona las migraciones (se incorporan en la fase 2). En la
+fase 1 no se configura ni se abre una conexión. `backend/.env.example`
 deja `DATABASE_URL` vacío.
 
 ## Entidades previstas
@@ -34,6 +34,18 @@ deja `DATABASE_URL` vacío.
   antes de habilitar persistencia en producción.
 - Aplicar políticas de Row Level Security cuando las tablas estén expuestas a
   clientes de Supabase; el backend también verificará propiedad.
+
+## Almacenamiento de fotografías
+
+- Bucket privado de Supabase Storage; nunca público.
+- Ruta de cada objeto: `{user_id}/{garment_id}/{variante}` (variantes previstas:
+  `display` y `thumb`). La primera carpeta es siempre el `user_id`.
+- Políticas RLS en `storage.objects` limitadas al bucket: un usuario
+  autenticado solo puede insertar, leer y borrar objetos cuya primera carpeta
+  coincida con su `auth.uid()`.
+- `garment_images` guarda la clave de cada variante, dimensiones y tamaño; el
+  backend verifica que las claves pertenecen al usuario antes de guardarlas.
+- El flujo completo de subida está en [ARCHITECTURE](ARCHITECTURE.md).
 
 ## Configuración futura
 

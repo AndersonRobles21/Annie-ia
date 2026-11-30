@@ -1,17 +1,18 @@
-# annie_mobile
+# ANNIE — app móvil
 
-A new Flutter project.
+App Flutter de ANNIE, con Android como plataforma prioritaria. Instrucciones de
+ejecución, configuración (`--dart-define`) y firma de release en el
+[README principal](../README.md); arquitectura en
+[docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md).
 
-## Getting Started
+## Estructura
 
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```text
+lib/
+  main.dart                 arranque y ProviderScope (Riverpod)
+  app/                      MaterialApp y rutas
+  core/config/              configuración pública vía --dart-define
+  core/theme/               tema Material 3 y tokens de diseño
+  core/widgets/             widgets compartidos
+  features/<funcionalidad>/ pantallas y lógica por funcionalidad
+```

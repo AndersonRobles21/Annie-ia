@@ -2,11 +2,14 @@
 
 ## Plataforma y tecnologías
 
-- Aplicación Flutter/Dart para Android.
-- API Python/FastAPI con esquemas Pydantic.
-- SQLAlchemy como base de acceso relacional, inicialmente sin conexión.
-- PostgreSQL mediante Supabase en una fase posterior.
-- Supabase Auth y Supabase Storage previstos; todavía no integrados.
+- Aplicación Flutter/Dart para Android, con Riverpod para el estado y Dio para
+  HTTP (Dio se incorpora en la fase 2).
+- API Python/FastAPI con esquemas Pydantic y rutas de negocio bajo `/api/v1`.
+- SQLAlchemy y Alembic sobre PostgreSQL de Supabase (desde la fase 2).
+- Supabase Auth en la app con verificación de JWT en el backend; Supabase
+  Storage privado con RLS y subida directa desde la app. Todavía no integrados.
+- DeepSeek (`deepseek-flash`) como proveedor inicial de IA, detrás de una capa
+  de abstracción del backend.
 - Pruebas móviles con Flutter Test y backend con Pytest.
 
 ## Requisitos transversales
@@ -22,7 +25,11 @@
 
 ## Alcance entregado en fase 1
 
-- Esqueleto Flutter preparado para Android.
+- App Flutter con identidad ANNIE, tema Material 3 claro/oscuro, navegación
+  inferior (Armario, Outfits, Perfil) con estados vacíos y estructura por
+  funcionalidades.
+- Android: permiso `INTERNET`, HTTP sin TLS solo en depuración y firma de
+  release mediante `key.properties` (sin claves de depuración).
 - Aplicación FastAPI con `GET /health`.
 - Configuración inicial de Pydantic Settings y clase base de SQLAlchemy.
 - Plantilla `.env.example`, dependencias del backend y pruebas de salud.
@@ -37,4 +44,11 @@
 - Categorías de prendas, filtros y paginación del armario.
 - Calidad y explicación esperadas de las recomendaciones.
 - Alcance visual y opciones del avatar.
-- Proveedor de análisis de imágenes, capacidades, costos y condiciones de datos.
+- Costos, condiciones de uso y retención de datos de DeepSeek; salida JSON con
+  imágenes.
+- Conservar o no la foto original además de las variantes comprimidas.
+- Clima en las recomendaciones: el prototipo (`annie-design/`) lo pide de forma
+  manual. Obtenerlo automáticamente requiere elegir un proveedor meteorológico
+  (consultado desde el backend), pedir permiso de ubicación y definir qué pasa
+  si se deniega (volver a la elección manual).
+- Estado de ánimo: lo indica siempre la persona; no se infiere.
