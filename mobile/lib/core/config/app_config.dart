@@ -18,4 +18,18 @@ abstract final class AppConfig {
   );
 
   static bool get isProduction => environment == 'production';
+
+  /// Proyecto de Supabase para las cuentas. La URL y la clave pública
+  /// (`sb_publishable_...` o la antigua `anon`) están pensadas para ir dentro
+  /// de la app: la seguridad la dan las sesiones y el RLS. Nunca pongas aquí
+  /// la clave secreta (`sb_secret_...` / `service_role`) ni la contraseña de
+  /// la base.
+  static const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
+  static const supabasePublishableKey = String.fromEnvironment(
+    'SUPABASE_PUBLISHABLE_KEY',
+  );
+
+  /// Sin Supabase configurado la app funciona igual, solo en el dispositivo.
+  static bool get accountsEnabled =>
+      supabaseUrl.isNotEmpty && supabasePublishableKey.isNotEmpty;
 }

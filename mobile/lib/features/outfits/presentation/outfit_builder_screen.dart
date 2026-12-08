@@ -3,20 +3,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/data/annie_catalog.dart';
 import '../../../core/data/annie_providers.dart';
+import '../../../core/data/ids.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/annie_widgets.dart';
 import '../../../core/widgets/garment_widgets.dart';
+import '../../recommendations/domain/outfit_recommender.dart';
 import '../../wardrobe/domain/garment.dart';
+import '../../weather/weather_providers.dart';
 import '../domain/outfit.dart';
 import '../../../app/router.dart';
 
+/// Crea un outfit o, con [outfitId], edita uno existente.
 class OutfitBuilderScreen extends ConsumerStatefulWidget {
-  const OutfitBuilderScreen({super.key, this.initialGarmentId});
+  const OutfitBuilderScreen({super.key, this.initialGarmentId, this.outfitId});
 
   final String? initialGarmentId;
+  final String? outfitId;
 
   @override
-  ConsumerState<OutfitBuilderScreen> createState() => _OutfitBuilderScreenState();
+  ConsumerState<OutfitBuilderScreen> createState() =>
+      _OutfitBuilderScreenState();
 }
 
 class _OutfitBuilderScreenState extends ConsumerState<OutfitBuilderScreen> {
@@ -33,9 +39,27 @@ class _OutfitBuilderScreenState extends ConsumerState<OutfitBuilderScreen> {
     GarmentCategory.accessories,
   };
 
+  /// Outfit que se está editando; `null` al crear.
+  Outfit? _editing;
+
   @override
   void initState() {
     super.initState();
+    final outfitId = widget.outfitId;
+    if (outfitId != null) {
+      final outfits = ref.read(outfitsProvider).value ?? const <Outfit>[];
+      final garments = ref.read(garmentsProvider).value ?? const <Garment>[];
+      for (final outfit in outfits.where((o) => o.id == outfitId)) {
+        _editing = outfit;
+        _nameController.text = outfit.name;
+        _occasion = outfit.occasion;
+        for (final garment in garments) {
+          if (outfit.garmentIds.contains(garment.id)) {
+            _slots.putIfAbsent(garment.category, () => garment.id);
+          }
+        }
+      }
+    }
     final id = widget.initialGarmentId;
     if (id != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -59,7 +83,9 @@ class _OutfitBuilderScreenState extends ConsumerState<OutfitBuilderScreen> {
   Widget build(BuildContext context) {
     final garments = ref.watch(garmentsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Crear outfit')),
+      appBar: AppBar(
+        title: Text(widget.outfitId == null ? 'Crear outfit' : 'Editar outfit'),
+      ),
       body: garments.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, stackTrace) => const AnnieEmptyState(
@@ -88,8 +114,7 @@ class _OutfitBuilderScreenState extends ConsumerState<OutfitBuilderScreen> {
                       const SizedBox(height: AppSpacing.md),
                     ],
                     const AnnieNotice(
-                      message:
-                          'Las propuestas usan reglas locales de demostración; no son recomendaciones de IA.',
+                      message: 'ANNIE propone una combinación con tus prendas disponibles; puedes cambiar cada una.',
                     ),
                     const SizedBox(height: AppSpacing.md),
                     OutlinedButton.icon(
@@ -156,12 +181,12 @@ class _OutfitBuilderScreenState extends ConsumerState<OutfitBuilderScreen> {
                       icon: _saving
                           ? const SizedBox.square(
                               dimension: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                              ),
+                              child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.check),
-                      label: const Text('Guardar outfit'),
+                      label: Text(
+                        _editing == null ? 'Guardar outfit' : 'Guardar cambios',
+                      ),
                     ),
                   ],
                 ),
@@ -187,7 +212,10 @@ class _OutfitBuilderScreenState extends ConsumerState<OutfitBuilderScreen> {
       margin: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: ListTile(
         leading: selected == null
-            ? Icon(_categoryIcon(category), color: Theme.of(context).colorScheme.primary)
+            ? Icon(
+                _categoryIcon(category),
+                color: Theme.of(context).colorScheme.primary,
+              )
             : SizedBox(
                 width: 48,
                 height: 48,
@@ -195,7 +223,8 @@ class _OutfitBuilderScreenState extends ConsumerState<OutfitBuilderScreen> {
               ),
         title: Text(category.label),
         subtitle: Text(
-          selected?.name ?? (_optional.contains(category) ? 'Opcional' : 'Sin elegir'),
+          selected?.name ??
+              (_optional.contains(category) ? 'Opcional' : 'Sin elegir'),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
@@ -224,7 +253,9 @@ class _OutfitBuilderScreenState extends ConsumerState<OutfitBuilderScreen> {
     if (options.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Agrega prendas de ${category.label.toLowerCase()} primero.'),
+          content: Text(
+            'Agrega prendas de ${category.label.toLowerCase()} primero.',
+          ),
         ),
       );
       return;
@@ -286,14 +317,52 @@ class _OutfitBuilderScreenState extends ConsumerState<OutfitBuilderScreen> {
     }
   }
 
-  void _fillSuggestion(List<Garment> garments) {
+  /// Completa el outfit con la mejor combinación del recomendador que
+  /// incluya las prendas ya elegidas (clima de hoy y lo aprendido de tus
+  /// "me gusta / no me gusta").
+  void _fillSuggestion(List<Garment> allGarments) {
+    final best = OutfitRecommender(
+      garments: allGarments,
+      weather: ref.read(todayForecastProvider).value?.kind,
+      feedback: ref.read(feedbackProvider).value ?? const [],
+      outfits: ref.read(outfitsProvider).value ?? const [],
+      wears: ref.read(wearsProvider).value ?? const [],
+    ).recommend(limit: 1, required: _slots.values.toSet());
+    if (best.isNotEmpty) {
+      final byId = {for (final g in allGarments) g.id: g};
+      final suggestion = best.first;
+      setState(() {
+        _slots
+          ..clear()
+          ..addAll({
+            for (final id in suggestion.garmentIds)
+              if (byId[id] case final g?) g.category: id,
+          });
+        _occasion = suggestion.occasion;
+        if (_nameController.text.trim().isEmpty) {
+          _nameController.text = suggestion.name;
+        }
+        _slotError = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Propuesta creada con tus prendas disponibles.'),
+        ),
+      );
+      return;
+    }
+    _fillFirstAvailable(allGarments);
+  }
+
+  /// Respaldo cuando las prendas elegidas no permiten una combinación
+  /// válida: completa cada hueco con la primera prenda disponible.
+  void _fillFirstAvailable(List<Garment> allGarments) {
+    // Solo se sugieren prendas disponibles (no en lavandería ni prestadas).
+    final garments = allGarments.where((g) => g.isAvailable).toList();
     final suggestion = Map<GarmentCategory, String>.of(_slots);
     final hasDress = suggestion.containsKey(GarmentCategory.dresses);
     if (!hasDress) {
-      for (final category in [
-        GarmentCategory.tops,
-        GarmentCategory.bottoms,
-      ]) {
+      for (final category in [GarmentCategory.tops, GarmentCategory.bottoms]) {
         if (suggestion.containsKey(category)) continue;
         final first = garments.where((g) => g.category == category);
         if (first.isNotEmpty) suggestion[category] = first.first.id;
@@ -323,7 +392,7 @@ class _OutfitBuilderScreenState extends ConsumerState<OutfitBuilderScreen> {
     });
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Propuesta de demostración creada con prendas de tu armario.'),
+        content: Text('Propuesta creada con tus prendas disponibles.'),
       ),
     );
   }
@@ -358,21 +427,31 @@ class _OutfitBuilderScreenState extends ConsumerState<OutfitBuilderScreen> {
       return;
     }
     setState(() => _saving = true);
-    final outfit = Outfit(
-      id: 'o${DateTime.now().microsecondsSinceEpoch}',
-      name: _nameController.text.trim(),
-      garmentIds: selected.map((garment) => garment.id).toList(),
-      occasion: _occasion,
-      origin: OutfitOrigin.user,
-      createdAt: DateTime.now(),
-    );
+    final garmentIds = selected.map((garment) => garment.id).toList();
+    final editing = _editing;
+    final outfit = editing != null
+        ? editing.copyWith(
+            name: _nameController.text.trim(),
+            garmentIds: garmentIds,
+            occasion: _occasion,
+          )
+        : Outfit(
+            id: newId(),
+            name: _nameController.text.trim(),
+            garmentIds: garmentIds,
+            occasion: _occasion,
+            origin: OutfitOrigin.user,
+            createdAt: DateTime.now(),
+          );
     try {
       final saved = await ref.read(outfitsProvider.notifier).save(outfit);
       if (!mounted) return;
-      Navigator.of(context).pushReplacementNamed(
-        AppRoutes.outfitDetail,
-        arguments: saved.id,
-      );
+      if (editing != null) {
+        Navigator.of(context).pop();
+        return;
+      }
+      Navigator.of(context)
+          .pushReplacementNamed(AppRoutes.outfitDetail, arguments: saved.id);
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

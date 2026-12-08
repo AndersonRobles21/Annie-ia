@@ -39,6 +39,7 @@ id_dsa
 *.key
 *.jks
 *.keystore
+key.properties
 
 # Temporary and generated files
 *.log
@@ -46,6 +47,7 @@ id_dsa
 *.bak
 *.swp
 *.class
+.DS_Store
 Thumbs.db
 Desktop.ini
 .cache/
@@ -57,13 +59,26 @@ out/
 # Flutter and Dart
 .dart_tool/
 .packages
+.pub-cache/
 .flutter-plugins
 .flutter-plugins-dependencies
 build/
 
+# Android
+.gradle/
+local.properties
+**/android/app/debug/
+**/android/app/profile/
+**/android/app/release/
+
 # IDE user settings
 .idea/
 *.iml
+*.ipr
+*.iws
 /.vscode/settings.json
 /.vscode/launch.json
 /.vscode/tasks.json
+
+# Configuración local de la app Flutter (--dart-define-from-file)
+mobile/dart_defines.json

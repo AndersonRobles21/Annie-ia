@@ -117,6 +117,12 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
                         ),
                         const SizedBox(width: AppSpacing.sm),
                         OutlinedButton.icon(
+                          // El tema usa Size.fromHeight(48) (ancho mínimo
+                          // infinito); dentro de un Row el botón debe
+                          // ajustarse a su contenido.
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                          ),
                           onPressed: () => _openFilters(all),
                           icon: const Icon(Icons.tune, size: 18),
                           label: Row(
@@ -140,15 +146,12 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
                         children: [
                           AnnieChoiceChip(
                             label: 'Todas',
-                            selected:
-                                _category == null && !_favoritesOnly,
+                            selected: _category == null && !_favoritesOnly,
                             onSelected: (_) => setState(() {
                               _category = null;
                               _favoritesOnly = false;
                               ref
-                                  .read(
-                                    wardrobeFavoritesOnlyProvider.notifier,
-                                  )
+                                  .read(wardrobeFavoritesOnlyProvider.notifier)
                                   .set(false);
                             }),
                           ),
@@ -156,14 +159,15 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
                           AnnieChoiceChip(
                             label: 'Favoritas',
                             selected: _favoritesOnly,
-                            leading: const Icon(Icons.favorite_border, size: 16),
+                            leading: const Icon(
+                              Icons.favorite_border,
+                              size: 16,
+                            ),
                             onSelected: (selected) => setState(() {
                               _favoritesOnly = selected;
                               _category = null;
                               ref
-                                  .read(
-                                    wardrobeFavoritesOnlyProvider.notifier,
-                                  )
+                                  .read(wardrobeFavoritesOnlyProvider.notifier)
                                   .set(selected);
                             }),
                           ),
@@ -176,8 +180,9 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
                                   .length,
                               selected: _category == category,
                               onSelected: (_) => setState(() {
-                                _category =
-                                    _category == category ? null : category;
+                                _category = _category == category
+                                    ? null
+                                    : category;
                                 _favoritesOnly = false;
                                 ref
                                     .read(
@@ -207,9 +212,9 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
                                     ),
                               onDeleted: () => setState(token.remove),
                               deleteIcon: const Icon(Icons.close, size: 16),
-                              backgroundColor: Theme.of(
-                                context,
-                              ).colorScheme.primary,
+                              backgroundColor: Theme.of(context)
+                                  .colorScheme
+                                  .primary,
                               labelStyle: TextStyle(
                                 color: Theme.of(context).colorScheme.onPrimary,
                               ),
@@ -227,9 +232,9 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
                               '${filtered.length} ${filtered.length == 1 ? 'prenda' : 'prendas'}',
                               style: Theme.of(context).textTheme.bodyMedium
                                   ?.copyWith(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurfaceVariant,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
                                   ),
                             ),
                           ),
@@ -251,8 +256,7 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
                 child: AnnieEmptyState(
                   icon: Icons.checkroom_outlined,
                   title: 'Tu armario está vacío',
-                  message:
-                      'Fotografía tu primera prenda y ANNIE te ayudará a organizarla.',
+                  message: 'Fotografía tu primera prenda y ANNIE te ayudará a organizarla.',
                   actionLabel: 'Agregar prenda',
                   onAction: () =>
                       Navigator.of(context).pushNamed(AppRoutes.addGarment),
@@ -264,8 +268,7 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
                 child: AnnieEmptyState(
                   icon: Icons.search,
                   title: 'Sin resultados',
-                  message:
-                      'Ninguna prenda coincide con la búsqueda o los filtros seleccionados.',
+                  message: 'Ninguna prenda coincide con la búsqueda o los filtros seleccionados.',
                   actionLabel: 'Limpiar filtros',
                   onAction: _clearFilters,
                 ),
@@ -322,7 +325,9 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
     required Set<Season> seasons,
     required bool sortByName,
   }) {
-    final queryTerms = _fold(_query).split(RegExp(r'\s+')).where((x) => x.isNotEmpty);
+    final queryTerms = _fold(_query)
+        .split(RegExp(r'\s+'))
+        .where((x) => x.isNotEmpty);
     final filtered = garments.where((garment) {
       if (_category != null && garment.category != _category) return false;
       if (_favoritesOnly && !garment.favorite) return false;
@@ -334,14 +339,16 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
           !garment.seasons.any((season) => seasons.contains(season))) {
         return false;
       }
-      final searchable = _fold([
-        garment.name,
-        garment.notes,
-        garment.category.label,
-        garment.type.label,
-        ...garment.colors.map((color) => color.label),
-        ...garment.seasons.map((season) => season.label),
-      ].join(' '));
+      final searchable = _fold(
+        [
+          garment.name,
+          garment.notes,
+          garment.category.label,
+          garment.type.label,
+          ...garment.colors.map((color) => color.label),
+          ...garment.seasons.map((season) => season.label),
+        ].join(' '),
+      );
       return queryTerms.every(searchable.contains);
     }).toList();
     if (sortByName) {
@@ -381,15 +388,9 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
         remove: () => _colors.remove(color),
       ),
     for (final season in _seasons)
-      _ActiveToken(
-        label: season.label,
-        remove: () => _seasons.remove(season),
-      ),
+      _ActiveToken(label: season.label, remove: () => _seasons.remove(season)),
     if (_sortByName)
-      _ActiveToken(
-        label: 'Nombre A–Z',
-        remove: () => _sortByName = false,
-      ),
+      _ActiveToken(label: 'Nombre A–Z', remove: () => _sortByName = false),
   ];
 
   void _clearFilters() {
@@ -428,14 +429,16 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
                 AppSpacing.xl,
                 AppSpacing.sm,
                 AppSpacing.xl,
-                AppSpacing.xl +
-                    MediaQuery.viewInsetsOf(context).bottom,
+                AppSpacing.xl + MediaQuery.viewInsetsOf(context).bottom,
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Filtros', style: Theme.of(context).textTheme.titleLarge),
+                  Text(
+                    'Filtros',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
                   const SizedBox(height: AppSpacing.xl),
                   Text('Color', style: Theme.of(context).textTheme.titleSmall),
                   const SizedBox(height: AppSpacing.sm),
@@ -448,7 +451,9 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
                           color: color,
                           selected: draftColors.contains(color),
                           onTap: () => setSheetState(() {
-                            if (!draftColors.add(color)) draftColors.remove(color);
+                            if (!draftColors.add(color)) {
+                              draftColors.remove(color);
+                            }
                           }),
                         ),
                     ],
@@ -476,7 +481,10 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
                     ],
                   ),
                   const SizedBox(height: AppSpacing.xl),
-                  Text('Ordenar', style: Theme.of(context).textTheme.titleSmall),
+                  Text(
+                    'Ordenar',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
                   const SizedBox(height: AppSpacing.sm),
                   SegmentedButton<bool>(
                     segments: const [
@@ -507,7 +515,9 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
                       Expanded(
                         child: FilledButton(
                           onPressed: () => Navigator.of(context).pop(true),
-                          child: Text('Ver $count ${count == 1 ? 'prenda' : 'prendas'}'),
+                          child: Text(
+                            'Ver $count ${count == 1 ? 'prenda' : 'prendas'}',
+                          ),
                         ),
                       ),
                     ],
@@ -534,7 +544,8 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
 
   Widget _countBadge(BuildContext context, int count) {
     return Container(
-      constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
+      height: 20,
+      constraints: const BoxConstraints(minWidth: 20),
       alignment: Alignment.center,
       padding: const EdgeInsets.symmetric(horizontal: 5),
       decoration: BoxDecoration(
@@ -546,6 +557,8 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
           color: Theme.of(context).colorScheme.onPrimary,
           fontSize: 11,
+          height: 1,
+          letterSpacing: 0,
         ),
       ),
     );
@@ -553,11 +566,7 @@ class _WardrobeScreenState extends ConsumerState<WardrobeScreen> {
 }
 
 class _ActiveToken {
-  const _ActiveToken({
-    required this.label,
-    required this.remove,
-    this.color,
-  });
+  const _ActiveToken({required this.label, required this.remove, this.color});
 
   final String label;
   final Color? color;

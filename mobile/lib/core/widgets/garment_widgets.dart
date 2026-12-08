@@ -1,26 +1,34 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/outfits/domain/outfit.dart';
+import '../../features/outfits/domain/outfit_calendar.dart';
 import '../../features/wardrobe/domain/garment.dart';
 import '../data/annie_catalog.dart';
+import '../data/annie_providers.dart';
 import '../theme/app_theme.dart';
 
-class GarmentMedia extends StatelessWidget {
+class GarmentMedia extends ConsumerWidget {
   const GarmentMedia({
     super.key,
     required this.garment,
     this.square = false,
+    this.fullSize = false,
     this.semanticLabel,
   });
 
   final Garment garment;
   final bool square;
+
+  /// Usa la variante de detalle; por defecto se usa la miniatura, que basta
+  /// para cuadrículas y listas y consume mucha menos memoria.
+  final bool fullSize;
   final String? semanticLabel;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     final sourceColor = garment.colors.first.value;
     final background = Color.lerp(
@@ -28,7 +36,12 @@ class GarmentMedia extends StatelessWidget {
       sourceColor,
       theme.brightness == Brightness.dark ? 0.2 : 0.24,
     )!;
-    final image = garment.photoBytes;
+    final photo = garment.photo;
+    final image = photo == null
+        ? null
+        : ref
+              .watch(photoStoreProvider)
+              .imageFor(fullSize ? photo.displayPath : photo.thumbPath);
     return AspectRatio(
       aspectRatio: square ? 1 : 4 / 5,
       child: ClipRRect(
@@ -45,14 +58,24 @@ class GarmentMedia extends StatelessWidget {
             ),
           ),
           child: image != null
-              ? Image.memory(
-                  image,
-                  fit: BoxFit.cover,
-                  semanticLabel: semanticLabel ?? garment.name,
-                  errorBuilder: (context, error, stackTrace) => GarmentArt(
-                    type: garment.type,
-                    color: sourceColor,
-                  ),
+              ? LayoutBuilder(
+                  builder: (context, constraints) {
+                    // Decodifica la foto al tamaño en pantalla y no al del
+                    // archivo: menos memoria y decodificación más rápida.
+                    final dpr = MediaQuery.devicePixelRatioOf(context);
+                    final width = constraints.maxWidth.isFinite
+                        ? (constraints.maxWidth * dpr).round()
+                        : null;
+                    return Image(
+                      image: ResizeImage.resizeIfNeeded(width, null, image),
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                      semanticLabel: semanticLabel ?? garment.name,
+                      frameBuilder: _fadeIn,
+                      errorBuilder: (context, error, stackTrace) =>
+                          GarmentArt(type: garment.type, color: sourceColor),
+                    );
+                  },
                 )
               : GarmentArt(type: garment.type, color: sourceColor),
         ),
@@ -61,18 +84,46 @@ class GarmentMedia extends StatelessWidget {
   }
 }
 
+/// Aparece suave al terminar de cargar; si ya estaba en caché se muestra sin
+/// animación.
+Widget _fadeIn(
+  BuildContext context,
+  Widget child,
+  int? frame,
+  bool wasSynchronouslyLoaded,
+) {
+  if (wasSynchronouslyLoaded) return child;
+  return AnimatedOpacity(
+    opacity: frame == null ? 0 : 1,
+    duration: const Duration(milliseconds: 180),
+    curve: Curves.easeOut,
+    child: child,
+  );
+}
+
 class GarmentArt extends StatelessWidget {
-  const GarmentArt({super.key, required this.type, required this.color});
+  const GarmentArt({
+    super.key,
+    required this.type,
+    required this.color,
+    this.padding = const EdgeInsets.all(AppSpacing.md),
+    this.stretch = false,
+  });
 
   final GarmentType type;
   final Color color;
+  final EdgeInsets padding;
+
+  /// Ocupa todo el espacio aunque deforme el dibujo (para el maniquí, donde
+  /// cada prenda debe cubrir su parte del cuerpo).
+  final bool stretch;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.all(AppSpacing.md),
+      padding: padding,
       child: CustomPaint(
-        painter: _GarmentPainter(type, color),
+        painter: _GarmentPainter(type, color, stretch: stretch),
         child: const SizedBox.expand(),
       ),
     );
@@ -80,17 +131,25 @@ class GarmentArt extends StatelessWidget {
 }
 
 class _GarmentPainter extends CustomPainter {
-  const _GarmentPainter(this.type, this.color);
+  const _GarmentPainter(this.type, this.color, {this.stretch = false});
 
   final GarmentType type;
   final Color color;
+  final bool stretch;
 
   @override
   void paint(Canvas canvas, Size size) {
     final scale = math.min(size.width, size.height) / 200;
     canvas.save();
-    canvas.translate((size.width - 200 * scale) / 2, (size.height - 200 * scale) / 2);
-    canvas.scale(scale);
+    if (stretch) {
+      canvas.scale(size.width / 200, size.height / 200);
+    } else {
+      canvas.translate(
+        (size.width - 200 * scale) / 2,
+        (size.height - 200 * scale) / 2,
+      );
+      canvas.scale(scale);
+    }
     final strokeColor = Color.lerp(color, Colors.black, 0.38)!;
     final fill = Paint()..color = color;
     final outline = Paint()
@@ -108,9 +167,12 @@ class _GarmentPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
 
     final path = switch (type) {
-      GarmentType.tshirt || GarmentType.shirt || GarmentType.sweater ||
-      GarmentType.blouse || GarmentType.blazer || GarmentType.coat =>
-        _topPath(type),
+      GarmentType.tshirt ||
+      GarmentType.shirt ||
+      GarmentType.sweater ||
+      GarmentType.blouse ||
+      GarmentType.blazer ||
+      GarmentType.coat => _topPath(type),
       GarmentType.pants || GarmentType.jeans => _pantsPath(),
       GarmentType.skirt => _skirtPath(),
       GarmentType.dress => _dressPath(),
@@ -284,7 +346,11 @@ class _GarmentPainter extends CustomPainter {
     }
     if (type == GarmentType.skirt) {
       for (var x = 80.0; x <= 120; x += 10) {
-        canvas.drawLine(Offset(x, 44), Offset(100 + (x - 100) * 1.35, 166), detail);
+        canvas.drawLine(
+          Offset(x, 44),
+          Offset(100 + (x - 100) * 1.35, 166),
+          detail,
+        );
       }
     }
     if (type == GarmentType.dress) {
@@ -348,7 +414,7 @@ class _GarmentPainter extends CustomPainter {
       oldDelegate.type != type || oldDelegate.color != color;
 }
 
-class GarmentCard extends StatelessWidget {
+class GarmentCard extends ConsumerWidget {
   const GarmentCard({
     super.key,
     required this.garment,
@@ -361,76 +427,244 @@ class GarmentCard extends StatelessWidget {
   final VoidCallback onFavorite;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+  Widget build(BuildContext context, WidgetRef ref) {
     final palette = Theme.of(context).extension<AnnieColors>()!;
+    final forgotten = forgottenDays(
+      garment,
+      ref.watch(garmentUsageProvider)[garment.id],
+      CalendarDay.today(),
+    );
+    // Prioridad del subtítulo: estado (no disponible) > olvidada > detalle.
+    final (subtitle, subtitleIcon) = !garment.isAvailable
+        ? (garment.status.label, garment.status.icon)
+        : forgotten != null
+        ? ('Sin usar hace $forgotten días', Icons.hourglass_empty)
+        : (
+            '${garment.category.shortLabel} · ${garment.colors.first.label}',
+            null,
+          );
     return Semantics(
       button: true,
-      label: '${garment.name}, ${garment.category.label}, ${garment.colors.first.label}',
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: Material(
-                    color: colors.surfaceContainer,
-                    borderRadius: BorderRadius.circular(AppRadius.lg),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: onTap,
+      label:
+          '${garment.name}, ${garment.category.label}, ${garment.colors.first.label}',
+      child: _SoftCard(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
                       child: GarmentMedia(garment: garment),
                     ),
                   ),
-                ),
-                Positioned(
-                  top: AppSpacing.sm,
-                  right: AppSpacing.sm,
-                  child: Material(
-                    color: colors.surface.withValues(alpha: 0.9),
-                    shape: const CircleBorder(),
-                    child: IconButton(
+                  Positioned(
+                    top: AppSpacing.sm + 2,
+                    right: AppSpacing.sm + 2,
+                    child: _FavoriteButton(
+                      favorite: garment.favorite,
                       onPressed: onFavorite,
-                      tooltip: garment.favorite
-                          ? 'Quitar de favoritos'
-                          : 'Agregar a favoritos',
-                      icon: Icon(
-                        garment.favorite
-                            ? Icons.favorite
-                            : Icons.favorite_border,
-                        color: garment.favorite
-                            ? palette.favorite
-                            : colors.onSurface,
-                        size: 20,
-                      ),
-                      constraints: const BoxConstraints.tightFor(
-                        width: 44,
-                        height: 44,
-                      ),
+                      color: palette.favorite,
                     ),
+                  ),
+                  Positioned(
+                    left: AppSpacing.sm + 4,
+                    bottom: AppSpacing.sm + 4,
+                    child: _ColorDots(
+                      colors: [for (final c in garment.colors) c.value],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            _CardCaption(
+              onTap: onTap,
+              title: garment.name,
+              subtitle: subtitle,
+              subtitleIcon: subtitleIcon,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Tarjeta blanca redondeada con sombra suave que responde al toque.
+class _SoftCard extends StatelessWidget {
+  const _SoftCard({required this.child, required this.onTap});
+
+  final Widget child;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        boxShadow: AppShadows.soft(context),
+      ),
+      child: Material(
+        color: scheme.surfaceContainerLowest,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+          side: dark
+              ? BorderSide(color: scheme.outlineVariant)
+              : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(onTap: onTap, child: child),
+      ),
+    );
+  }
+}
+
+class _FavoriteButton extends StatelessWidget {
+  const _FavoriteButton({
+    required this.favorite,
+    required this.onPressed,
+    required this.color,
+  });
+
+  final bool favorite;
+  final VoidCallback onPressed;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: favorite ? color : scheme.surface.withValues(alpha: 0.92),
+      shape: const CircleBorder(),
+      elevation: 2,
+      shadowColor: Colors.black26,
+      child: IconButton(
+        onPressed: onPressed,
+        tooltip: favorite ? 'Quitar de favoritos' : 'Agregar a favoritos',
+        icon: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 200),
+          transitionBuilder: (child, animation) =>
+              ScaleTransition(scale: animation, child: child),
+          child: Icon(
+            favorite ? Icons.favorite : Icons.favorite_border,
+            key: ValueKey(favorite),
+            color: favorite ? Colors.white : scheme.onSurface,
+            size: 19,
+          ),
+        ),
+        constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+      ),
+    );
+  }
+}
+
+/// Puntos con los colores de la prenda o del outfit.
+class _ColorDots extends StatelessWidget {
+  const _ColorDots({required this.colors});
+
+  final List<Color> colors;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = colors.toSet().take(5).toList();
+    if (shown.isEmpty) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerLowest
+            .withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < shown.length; i++)
+            Padding(
+              padding: EdgeInsets.only(left: i == 0 ? 0 : 3),
+              child: Container(
+                width: 12,
+                height: 12,
+                decoration: BoxDecoration(
+                  color: shown[i],
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: Colors.black.withValues(alpha: 0.12),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Nombre y descripción bajo una tarjeta; tocarlos abre lo mismo que la
+/// imagen, para que toda la tarjeta responda al toque.
+class _CardCaption extends StatelessWidget {
+  const _CardCaption({
+    required this.onTap,
+    required this.title,
+    required this.subtitle,
+    this.subtitleIcon,
+  });
+
+  final VoidCallback onTap;
+  final String title;
+  final String subtitle;
+  final IconData? subtitleIcon;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final subtitleStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
+      color: subtitleIcon == null ? colors.onSurfaceVariant : colors.tertiary,
+    );
+    return InkWell(
+      onTap: onTap,
+      excludeFromSemantics: true,
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.regular,
+          AppSpacing.xs,
+          AppSpacing.regular,
+          AppSpacing.regular,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Row(
+              children: [
+                if (subtitleIcon != null) ...[
+                  Icon(subtitleIcon, size: 14, color: subtitleStyle?.color),
+                  const SizedBox(width: AppSpacing.xs),
+                ],
+                Expanded(
+                  child: Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: subtitleStyle,
                   ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            garment.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            '${garment.category.shortLabel} · ${garment.colors.first.label}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -465,13 +699,19 @@ class OutfitCollage extends StatelessWidget {
     return AspectRatio(
       aspectRatio: aspectRatio,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadius.lg),
+        borderRadius: BorderRadius.circular(AppRadius.lg + 2),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final gap = 3.0;
+            final gap = 2.5;
             final halfWidth = constraints.maxWidth / 2;
             final halfHeight = constraints.maxHeight / 2;
-            Widget tile(int index, {required double left, required double top, required double right, required double bottom}) {
+            Widget tile(
+              int index, {
+              required double left,
+              required double top,
+              required double right,
+              required double bottom,
+            }) {
               return Positioned(
                 left: left,
                 top: top,
@@ -484,10 +724,7 @@ class OutfitCollage extends StatelessWidget {
                     right: right == 0 ? 0 : gap,
                     bottom: bottom == 0 ? 0 : gap,
                   ),
-                  child: GarmentMedia(
-                    garment: shown[index],
-                    square: true,
-                  ),
+                  child: GarmentMedia(garment: shown[index], square: true),
                 ),
               );
             }
@@ -502,14 +739,62 @@ class OutfitCollage extends StatelessWidget {
             } else if (shown.length == 3) {
               cells
                 ..add(tile(0, left: 0, top: 0, right: halfWidth, bottom: 0))
-                ..add(tile(1, left: halfWidth, top: 0, right: 0, bottom: halfHeight))
-                ..add(tile(2, left: halfWidth, top: halfHeight, right: 0, bottom: 0));
+                ..add(
+                  tile(
+                    1,
+                    left: halfWidth,
+                    top: 0,
+                    right: 0,
+                    bottom: halfHeight,
+                  ),
+                )
+                ..add(
+                  tile(
+                    2,
+                    left: halfWidth,
+                    top: halfHeight,
+                    right: 0,
+                    bottom: 0,
+                  ),
+                );
             } else {
               cells
-                ..add(tile(0, left: 0, top: 0, right: halfWidth, bottom: halfHeight))
-                ..add(tile(1, left: halfWidth, top: 0, right: 0, bottom: halfHeight))
-                ..add(tile(2, left: 0, top: halfHeight, right: halfWidth, bottom: 0))
-                ..add(tile(3, left: halfWidth, top: halfHeight, right: 0, bottom: 0));
+                ..add(
+                  tile(
+                    0,
+                    left: 0,
+                    top: 0,
+                    right: halfWidth,
+                    bottom: halfHeight,
+                  ),
+                )
+                ..add(
+                  tile(
+                    1,
+                    left: halfWidth,
+                    top: 0,
+                    right: 0,
+                    bottom: halfHeight,
+                  ),
+                )
+                ..add(
+                  tile(
+                    2,
+                    left: 0,
+                    top: halfHeight,
+                    right: halfWidth,
+                    bottom: 0,
+                  ),
+                )
+                ..add(
+                  tile(
+                    3,
+                    left: halfWidth,
+                    top: halfHeight,
+                    right: 0,
+                    bottom: 0,
+                  ),
+                );
             }
             if (garments.length > 4) {
               cells.add(
@@ -557,67 +842,146 @@ class OutfitCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final palette = Theme.of(context).extension<AnnieColors>()!;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: Material(
-                  borderRadius: BorderRadius.circular(AppRadius.lg),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: onTap,
-                    child: OutfitCollage(garments: garments),
-                  ),
-                ),
-              ),
-              Positioned(
-                top: AppSpacing.sm,
-                right: AppSpacing.sm,
-                child: Material(
-                  color: colors.surface.withValues(alpha: 0.9),
-                  shape: const CircleBorder(),
-                  child: IconButton(
-                    onPressed: onFavorite,
-                    tooltip: outfit.favorite
-                        ? 'Quitar de favoritos'
-                        : 'Agregar a favoritos',
-                    icon: Icon(
-                      outfit.favorite ? Icons.favorite : Icons.favorite_border,
-                      color: outfit.favorite ? palette.favorite : colors.onSurface,
-                      size: 20,
-                    ),
-                    constraints: const BoxConstraints.tightFor(
-                      width: 44,
-                      height: 44,
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final palette = theme.extension<AnnieColors>()!;
+    return Semantics(
+      button: true,
+      label:
+          '${outfit.name}, ${outfit.occasion.label}, '
+          '${garments.length} prendas',
+      child: _SoftCard(
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: OutfitCollage(garments: garments),
                     ),
                   ),
-                ),
+                  Positioned(
+                    top: AppSpacing.sm + 2,
+                    right: AppSpacing.sm + 2,
+                    child: _FavoriteButton(
+                      favorite: outfit.favorite,
+                      onPressed: onFavorite,
+                      color: palette.favorite,
+                    ),
+                  ),
+                  if (outfit.origin == OutfitOrigin.recommended)
+                    Positioned(
+                      top: AppSpacing.sm + 4,
+                      left: AppSpacing.sm + 4,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.primary,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.auto_awesome,
+                              size: 12,
+                              color: theme.colorScheme.onPrimary,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'ANNIE',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: theme.colorScheme.onPrimary,
+                                fontSize: 10,
+                                letterSpacing: 0.8,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  Positioned(
+                    left: AppSpacing.sm + 4,
+                    bottom: AppSpacing.sm + 4,
+                    child: _ColorDots(
+                      colors: [for (final g in garments) g.colors.first.value],
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.regular,
+                AppSpacing.xs,
+                AppSpacing.regular,
+                AppSpacing.regular,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    outfit.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Row(
+                    children: [
+                      Icon(
+                        _occasionIcon(outfit.occasion),
+                        size: 14,
+                        color: scheme.primary,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          '${outfit.occasion.label} · ${garments.length} '
+                          '${garments.length == 1 ? 'prenda' : 'prendas'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      if (outfit.rating > 0) ...[
+                        Icon(
+                          Icons.star_rounded,
+                          size: 15,
+                          color: palette.rating,
+                        ),
+                        Text(
+                          '${outfit.rating}',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            letterSpacing: 0,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: AppSpacing.sm),
-        Text(
-          outfit.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          '${outfit.occasion.label} · ${garments.length} prendas',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: colors.onSurfaceVariant,
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
+
+IconData _occasionIcon(Occasion occasion) => switch (occasion) {
+  Occasion.casual => Icons.local_cafe_outlined,
+  Occasion.work => Icons.work_outline,
+  Occasion.formal => Icons.diamond_outlined,
+  Occasion.party => Icons.celebration_outlined,
+  Occasion.sport => Icons.directions_run,
+};

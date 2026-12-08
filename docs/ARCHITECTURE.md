@@ -21,7 +21,7 @@ confirmarán al implementar cada fase.
 | Autenticación | Supabase Auth en Flutter; FastAPI verifica el JWT en cada petición |
 | Fotografías | Supabase Storage privado, acceso por políticas RLS por usuario |
 | Subida de fotos | Directa de Flutter a Storage con la sesión del usuario |
-| IA | DeepSeek como proveedor inicial, detrás de una capa de abstracción |
+| IA | Gemini (nivel gratuito) detrás de una capa de abstracción |
 
 `GET /health` queda fuera del prefijo para usarse como sonda de
 infraestructura; todas las rutas de negocio irán bajo `/api/v1`.
@@ -68,18 +68,138 @@ El diseño web es la referencia; las interacciones de selección de galería y
 cámara usan interfaces nativas de Android enlazadas mediante un `MethodChannel`,
 no ejecutan HTML dentro de Flutter.
 
-El MVP local usa `LocalAnnieRepository` con datos de muestra en memoria. Los
-cambios de prendas, outfits y perfil se pierden al cerrar el proceso; todavía
-no hay persistencia, autenticación, sincronización ni conexión con FastAPI.
-La fotografía se mantiene como bytes en memoria. La compresión, miniaturas y
-guardado persistente quedan pendientes de la fase de imágenes; no se ejecuta
-análisis automático ni IA en el cliente.
+### Persistencia local (fase 2)
+
+Los datos viven en el dispositivo; todavía no hay autenticación, sincronización
+ni conexión con FastAPI, y no se ejecuta IA en el cliente.
+
+- **Base de datos:** SQLite con Drift (`core/data/local/annie_database.dart`),
+  abierto con `drift_flutter` (archivo en Android; WASM + OPFS/IndexedDB en
+  web, con `web/sqlite3.wasm` y `web/drift_worker.js`).
+  `DriftAnnieRepository` implementa `AnnieRepository`;
+  `InMemoryAnnieRepository` se usa en pruebas de interfaz.
+- **Esquema:** `profiles`, `profile_styles`, `profile_colors`, `garments`,
+  `garment_colors`, `garment_seasons`, `garment_occasions`, `garment_images`,
+  `outfits`, `outfit_items`, `outfit_wears` ("me lo puse"),
+  `outfit_wear_items` (copia de las prendas de cada registro, para que editar
+  un outfit no cambie el historial), `outfit_plans` (uno por día),
+  `outfit_feedbacks` ("me gusta / no me gusta" por combinación de prendas) y
+  `app_settings`. Ids UUID generados en el cliente, enums
+  guardados por nombre, fechas como texto ISO-8601, `user_id` vacío hasta
+  que exista inicio de sesión, `updated_at`/`deleted_at` (borrado suave de
+  prendas y outfits) para sincronizar con Supabase más adelante.
+- **Migraciones:** `schemaVersion` 3 (v2 agregó `outfit_wear_items` y
+  completó los registros anteriores con la composición del outfit; v3 agregó
+  `outfit_feedbacks`). Todo
+  cambio de esquema sube la versión y agrega un paso en `onUpgrade`, con una
+  prueba que migra desde la versión anterior; nunca se recrean tablas con
+  datos del usuario. `PRAGMA foreign_keys = ON` en cada apertura.
+- **Datos de demostración:** se cargan una sola vez (marca
+  `demo_seeded_v1` en `app_settings`) con `is_demo = true`.
+- **Fotos:** `MainActivity.kt` + `PhotoProcessor.kt` corrigen la orientación
+  EXIF y comprimen en Android dos imágenes (`display` ≈1280 px, calidad 80;
+  `thumb` ≈400 px, calidad 75) fuera del hilo principal. Formato WebP con
+  pérdida en Android 11+ y JPEG en versiones anteriores; Dart lo reconoce por
+  la firma de los bytes (`PhotoFormat.of`) para elegir la extensión y el
+  `mime_type` del análisis. Estimado: ≈100–200 KB por prenda (sin medir en
+  un dispositivo). Las fotos JPEG guardadas antes del cambio siguen
+  funcionando. `PhotoStore` los
+  escribe (temporal + renombrado) en la carpeta privada de documentos de la
+  app, `photos/{garment_id}/{variante}-{token}.webp` (o `.jpg`); la base guarda solo la
+  ruta relativa. Las cuadrículas usan `thumb` y el detalle `display`. Al
+  reemplazar una foto, la anterior se borra solo después de confirmar el
+  cambio en la base; al arrancar se eliminan archivos no referenciados. En
+  web no hay cámara ni sistema de archivos: las fotos solo funcionan en
+  Android.
+- **Datos por cuenta (`core/data/local/local_space.dart`):** cada cuenta
+  tiene su propia base (`annie_<id>`) y carpeta de fotos (`photos_<id>`), así
+  que en un teléfono compartido nadie ve el armario de otra cuenta. La base
+  original `annie` (con `photos/`) queda para la primera cuenta que inicia
+  sesión (marca `local_owner` en `app_settings`); sin sesión se usa `annie`
+  si no tiene dueño, o `annie_guest`. Al iniciar sesión se abre la base de
+  esa cuenta antes de sincronizar el perfil, y la app muestra la pantalla de
+  carga hasta que los datos abiertos son de la cuenta con sesión.
+- **Borrado de prendas:** se quita la prenda de los outfits; los outfits que
+  quedan sin prendas se eliminan. El diálogo de confirmación lo indica.
+- **Riesgo conocido:** desinstalar la app o borrar sus datos elimina todo
+  hasta que exista sincronización con Supabase.
+
+### Clima
+
+El usuario elige su ciudad en el perfil (búsqueda con la API de geocodificación
+de Open-Meteo) y se guarda en `app_settings` (`weather_city`). El inicio
+consulta el pronóstico del día en Open-Meteo (gratuito, sin clave) y lo reduce
+a calor, templado, lluvia o frío (`classifyWeather`); el usuario puede
+cambiarlo a mano. Las sugerencias priorizan outfits cuyas prendas tienen
+temporadas acordes al clima. Solo se envían el texto buscado y las
+coordenadas de la ciudad elegida. Sin paquetes HTTP: `dart:io` en Android y
+`fetch` del navegador (`dart:js_interop`) en web.
 
 La familia serif del prototipo se aproxima con la fuente serif del sistema para
 evitar agregar recursos externos. El diseño web y Flutter pueden diferir en
 elementos propios de cada plataforma (por ejemplo, selectores nativos y áreas
 seguras); cualquier diferencia no reproducible se adapta al control nativo más
 cercano sin cambiar la identidad visual.
+
+### Recomendaciones (fase 6, local)
+
+Todo corre en el dispositivo, sin servidor ni IA:
+`features/recommendations/domain/outfit_recommender.dart` (lógica pura, con
+pruebas en `test/outfit_recommender_test.dart`).
+
+- **Reglas fijas:** solo prendas disponibles; un vestido, o arriba + abajo
+  con al menos una ocasión en común; calzado si hay; abrigo obligatorio con
+  frío o lluvia y nunca con calor; bufanda solo con frío; una combinación con
+  "no me gusta" no se vuelve a proponer.
+- **Orden:** encaje de temporada con el clima, armonía de colores (como
+  mucho un color fuerte), estado de ánimo de "Ajustar mi día", prendas
+  favoritas, lo aprendido y no repetir (prendas de los últimos 2 días y
+  combinaciones de la última semana). Después se diversifica para que dos
+  ideas seguidas no compartan casi todas las prendas.
+- **Aprendizaje (`StylePreferences`):** cada señal suma o resta a las
+  prendas, a los pares de prendas y a los pares de colores que aparecen
+  juntos; los pares de colores extienden el gusto a prendas nuevas. Señales:
+  "me gusta" +1, "no me gusta" −1, estrellas de outfits (4–5: +0,5; 1–2:
+  −0,5), outfit favorito +0,5 y cada "me lo puse" +0,2. Cada puntuación se
+  divide entre (señales + 1) para que una sola no domine.
+- **Valoraciones:** se guardan por combinación (`comboKey`: ids ordenados),
+  no por outfit, así valen para ideas que nunca se guardaron. En la tarjeta
+  "Para hoy", "me gusta" guarda la idea como outfit sugerido; las ideas sin
+  guardar también se guardan al tocar "Me lo puse" o "Ver outfit".
+- El botón "Generar recomendación" del creador de outfits usa el mismo
+  recomendador respetando las prendas ya elegidas.
+
+### Avatar 2D ilustrado (implementado)
+
+El avatar usa piezas de **Humaaans** (© 2019 Pablo Stanley, **CC BY 4.0**,
+copia del espejo `github.com/Calinou/humaaans`), en
+`mobile/assets/avatar/humaaans/` con su `LICENSE.md` y `README.md`. El crédito
+se muestra en "Acerca de ANNIE" y en la pantalla "Tu avatar". Se renderiza con
+`flutter_svg`.
+
+- **Composición** (`presentation/avatar_view.dart`): lienzo de 300×426 con
+  cabeza en (82, 0), torso en (22, 82) y piernas en (0, 187), medidas en las
+  figuras completas del set; orden de dibujo: cabeza, piernas, torso.
+- **Outfit → piezas** (`domain/avatar_look.dart`): abrigo/blazer → gabardina o
+  chaqueta, con la prenda de arriba como camisa interior; suéter → cuello
+  tortuga; otras partes de arriba → manga larga; jean → skinny; falda →
+  falda; otros pantalones → pantalón ancho; vestido → cuello tortuga + falda
+  del mismo color. Los zapatos van dentro de la pieza de piernas. Bolso y
+  bufanda no existen en el set: se muestran como etiquetas bajo el avatar.
+- **Colores** (`AvatarColorMapper`): se reemplazan por el nombre de cada
+  figura del SVG (Skin/Head, Hair, Coat-Front, Pant, Skirt, Shoe…) y por los
+  colores originales de piel (#B28B67/#997659); las partes traseras usan el
+  color de la prenda oscurecido.
+- **Personalización** (`AvatarEditorScreen`, Perfil › Tu avatar): 6 tonos de
+  piel, 18 peinados (incluye hiyab y turbante) y 6 colores de pelo, guardados
+  en `app_settings` (`avatar_style`).
+- **Límites:** son plantillas por tipo de prenda pintadas con el color
+  principal (no la foto real ni estampados); no hay camiseta de manga corta
+  en el set (se usa manga larga).
+
+El recorte de fondo de fotos (`core/photos/background_mask.dart`,
+`background_remover.dart`, variante `cutout` en `garment_images`) se conserva
+con sus pruebas, pero ya no se usa en la interfaz.
 
 ### Avatar y probador 3D pendientes
 
@@ -97,26 +217,46 @@ no se afirma que exista un probador virtual.
 - **Backend:** variables de entorno y `backend/.env` (excluido de Git).
   `backend/.env.example` solo contiene valores de ejemplo.
 - **Flutter:** solo valores públicos vía `--dart-define` (`API_BASE_URL`,
-  `APP_ENV` y, en la fase 2, URL del proyecto Supabase y su clave publicable/
-  anónima). La clave publicable de Supabase es pública por diseño: la seguridad
+  `APP_ENV`, `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY`, la clave publicable
+  o `anon`). La clave publicable de Supabase es pública por diseño: la seguridad
   la aportan RLS y la verificación en el backend.
 - **Nunca en Flutter ni en Git:** clave `service_role`/secreta de Supabase,
-  credenciales de PostgreSQL, clave de DeepSeek, keystore de Android.
+  credenciales de PostgreSQL, clave de Gemini, keystore de Android.
 
-## Flujo de autenticación (fase 2)
+## Flujo de autenticación (fase 3)
 
-1. Flutter inicia sesión con Supabase Auth (`supabase_flutter`). El SDK guarda
-   y renueva la sesión.
-2. Cada petición de Dio a la API agrega `Authorization: Bearer <access_token>`
-   mediante un interceptor. Ante un `401`, el interceptor refresca la sesión una
-   vez y reintenta; si falla, envía al usuario al inicio de sesión.
-3. FastAPI verifica el JWT en una dependencia común: firma, expiración, emisor
-   del proyecto y audiencia `authenticated`. El `sub` del token es el `user_id`.
-   Se prefiere la verificación con las claves públicas (JWKS) del proyecto,
-   cacheadas en memoria; el método exacto se confirmará con la documentación
-   vigente de Supabase al implementar la fase 2.
-4. Toda consulta del backend filtra por el `user_id` del token. RLS en las
-   tablas expuestas a clientes es una segunda barrera, no la única.
+1. Flutter inicia sesión con Supabase Auth (`supabase_flutter`, correo y
+   contraseña). El SDK guarda y renueva la sesión. Las cuentas son
+   opcionales: sin `SUPABASE_URL`/`SUPABASE_PUBLISHABLE_KEY` la app funciona
+   solo en el dispositivo (`authServiceProvider` es `null`). Código:
+   `lib/core/auth/` y `lib/features/account/`.
+2. `AnnieApi` (`lib/core/network/annie_api.dart`) agrega
+   `Authorization: Bearer <access_token>` a cada petición, renovando el token
+   si caducó. Un `401` se muestra como «inicia sesión»; no hay reintento
+   automático.
+3. FastAPI verifica el JWT en una dependencia común (`app/core/auth.py`):
+   firma, expiración, emisor `{SUPABASE_URL}/auth/v1`, audiencia
+   `authenticated` y `role = authenticated` (la clave `anon` también es un JWT
+   del proyecto y se rechaza). El `sub` es el `user_id`. Las firmas ES256/RS256
+   se comprueban con las claves públicas (JWKS, cacheadas 10 min); HS256 solo
+   si se configura `SUPABASE_JWT_SECRET` (proyectos antiguos), y cada
+   algoritmo usa su propio tipo de clave.
+4. Toda consulta del backend filtra por el `user_id` del token, que forma parte
+   de la clave primaria de cada tabla (`app/db/models.py`). La migración
+   inicial activa RLS sin políticas en todas las tablas de `public`: la API
+   REST de Supabase (accesible con la clave publicable de la app) no puede
+   leerlas; el backend se conecta como dueño de las tablas. Además, borrar un
+   usuario en Supabase Auth borra sus filas (`ON DELETE CASCADE` a
+   `auth.users`).
+5. Sincronización actual: solo el perfil (`GET/PUT /api/v1/me`). Al iniciar
+   sesión, si la cuenta ya tiene perfil se usa en el dispositivo (y se salta
+   la bienvenida); si no, se sube el local. Cada cambio de perfil se sube en
+   segundo plano. Prendas, outfits, usos, planes y valoraciones tienen tablas
+   en el servidor (columnas JSON para listas, borrado suave con `deleted_at`)
+   pero se sincronizan en la Fase 4.
+6. Migraciones con Alembic (`backend/migrations`, `alembic upgrade head` desde
+   `backend/`). Una prueba comprueba que la migración crea exactamente lo que
+   describen los modelos y que se puede deshacer.
 
 ## Flujo de fotografías (fases 3 y 4)
 
@@ -137,8 +277,9 @@ Flutter                       API FastAPI                 Supabase Storage
 1. **Borrador:** la app pide a la API crear la prenda en estado borrador y
    recibe su `garment_id`. Así cada archivo pertenece a un registro conocido.
 2. **Compresión en el dispositivo:** se generan dos variantes antes de subir:
-   `display` (detalle, lado largo ≈1600 px) y `thumb` (cuadrícula, ≈400 px).
-   Formato, calidad y tamaños definitivos se fijan en la fase 3. Por defecto no
+   `display` (detalle, lado largo ≈1280 px) y `thumb` (cuadrícula, ≈400 px),
+   en WebP (JPEG en Android 10 o anterior), las mismas que ya se guardan en
+   local. Por defecto no
    se sube la foto original sin comprimir (pendiente de confirmar).
 3. **Subida directa:** la app sube ambas variantes al bucket privado con la
    sesión del usuario, en `{user_id}/{garment_id}/{variante}`. Las políticas RLS
@@ -171,28 +312,59 @@ outfit) y un adaptador por proveedor. Cambiar de proveedor no debe afectar a
 rutas, modelos ni a la app. Los resultados se validan con esquemas Pydantic
 antes de guardarse y el usuario puede corregirlos.
 
-**DeepSeek, verificado el 2026-11-26 en la documentación oficial**
-(api-docs.deepseek.com: List Models, Vision guide, Pricing, Change log):
+**Gemini (Google AI Studio, nivel gratuito).** Sustituyó a DeepSeek
+(2026-12-07) porque el proyecto solo usa tecnologías gratuitas.
 
-- Modelo multimodal vigente: `deepseek-flash` (DeepSeek-V4.1-Flash); acepta
-  texto e imagen y responde texto. `deepseek-v4-pro` es solo texto.
-- Base URL `https://api.deepseek.com`, endpoint `/chat/completions`
-  (formato OpenAI). La imagen se envía como bloque
-  `{"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,..."}}`,
-  por URL externa o mediante su Files API.
-- Formatos JPEG, PNG, GIF y WebP; hasta 32 MiB por imagen en base64/URL y
-  8192 px por lado.
-- Cada imagen se tokeniza según sus dimensiones (se reescala a ≈1300×1300 px
-  como máximo; hasta 1024 tokens por imagen). Enviar la variante `display`
-  basta y evita subir originales grandes.
-- Los nombres `deepseek-v4-flash` y `deepseek-v4-flash-vision-exp` están
-  retirados (se redirigen temporalmente); no se usarán.
-- **Pendiente de verificar en la fase 4:** compatibilidad del modo de salida
-  JSON con entradas de imagen, coste real por imagen y condiciones de uso y
-  retención de datos.
+- Endpoint `POST {GEMINI_BASE_URL}/models/{GEMINI_MODEL}:generateContent`,
+  clave en la cabecera `x-goog-api-key` (no en la URL, para no dejarla en
+  logs). La imagen va como `inline_data` en base64 y se pide
+  `responseMimeType: application/json`.
+- Las cuotas gratuitas cambian por modelo; el modelo es configurable
+  (`GEMINI_MODEL`, por defecto `gemini-3.5-flash-lite`, probado con una
+  clave real el 2026-12-07; `gemini-2.5-flash-lite` ya no se ofrece a
+  cuentas nuevas y `gemini-3.1-flash-lite` daba 503 por saturación). Si
+  Google responde 503 («high demand») el adaptador reintenta una vez a los
+  2 s. Comprobar en AI
+  Studio («Rate limits») cuál tiene cuota gratuita.
+- En el nivel gratuito Google puede usar los datos para mejorar sus modelos;
+  debe indicarse en la política de privacidad.
+- Las instrucciones al modelo y la lectura tolerante del JSON están en
+  `app/ai/prompt.py`, compartidas por cualquier adaptador futuro (p. ej.
+  Ollama local).
 
-La clave de DeepSeek y el identificador del modelo serán variables de entorno
-del backend.
+La clave y el modelo son variables de entorno del backend (`GEMINI_API_KEY`,
+`GEMINI_MODEL`).
+
+### Implementación actual (fase local)
+
+Mientras no existan Supabase ni el flujo asíncrono con Storage, el análisis
+es síncrono y no guarda nada:
+
+- `POST /api/v1/garments/analyze` recibe JSON
+  `{"image_base64": "...", "mime_type": "image/webp"}` (la variante `display`
+  ya comprimida por la app; también acepta un data URL). Se eligió base64 en
+  JSON en lugar de multipart para no agregar dependencias; cuesta ≈33 % más de
+  transferencia, irrelevante con fotos de ≈150 KB.
+- Valida base64, tamaño (≤4 MB) y firma del formato (JPEG, PNG o WebP) antes
+  de llamar al proveedor.
+- Devuelve sugerencias (`name`, `category`, `type`, `colors` ≤3, `seasons`,
+  `occasions`, `quality_warnings`) con los mismos valores que los enums de la
+  app. La respuesta del modelo se interpreta de forma tolerante: valores
+  desconocidos se descartan y la categoría se deduce del tipo.
+- Errores: 401 sin sesión (cuando `SUPABASE_URL` está configurado; sin
+  Supabase solo se permite en `ENVIRONMENT=development`), 422 imagen
+  inválida, 429 demasiados análisis (límite por usuario —o IP sin cuentas— y
+  minuto, `ANALYZE_RATE_LIMIT_PER_MINUTE`, en memoria con
+  `app/core/rate_limit.py`), 503 sin clave configurada, 502 fallo del
+  proveedor (incluida la cuota gratuita agotada), 504 tiempo agotado. Los mensajes no repiten la respuesta del
+  proveedor.
+- Código: `backend/app/ai/` (`schemas.py`, `provider.py` con la interfaz
+  `GarmentAnalyzer`, `prompt.py`, `gemini.py`) y `backend/app/api/routes/garments.py`.
+  Cliente HTTP `httpx2`; las pruebas usan un proveedor falso y
+  `httpx2.MockTransport`, sin llamadas reales.
+- Con cuentas configuradas, el endpoint exige sesión de Supabase. Cualquier
+  persona puede crear una cuenta, así que el límite por usuario sigue siendo
+  la protección de la cuota gratuita.
 
 ## Rendimiento
 

@@ -9,6 +9,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val channelName = "annie/photo_capture"
@@ -16,6 +17,7 @@ class MainActivity : FlutterActivity() {
     private val cameraRequestCode = 4102
     private var pendingResult: MethodChannel.Result? = null
     private var cameraFile: File? = null
+    private val photoExecutor = Executors.newSingleThreadExecutor()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -79,28 +81,55 @@ class MainActivity : FlutterActivity() {
         if (requestCode != galleryRequestCode && requestCode != cameraRequestCode) return
 
         val result = pendingResult ?: return
-        try {
-            if (resultCode != Activity.RESULT_OK) {
-                result.success(null)
-                return
-            }
-            val uri = if (requestCode == galleryRequestCode) {
-                data?.data ?: throw IllegalStateException("La galería no devolvió una imagen.")
-            } else {
-                cameraFile?.let { Uri.fromFile(it) }
-                    ?: throw IllegalStateException("No se encontró la fotografía capturada.")
-            }
-            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                ?: throw IllegalStateException("No se pudo leer la fotografía.")
-            if (bytes.isEmpty()) {
-                throw IllegalStateException("La fotografía seleccionada está vacía.")
-            }
-            result.success(bytes)
-        } catch (error: Exception) {
-            result.error("photo_read_failed", "No se pudo leer la fotografía.", error.message)
-        } finally {
+        if (resultCode != Activity.RESULT_OK) {
+            result.success(null)
             finishRequest()
+            return
         }
+        val uri = if (requestCode == galleryRequestCode) {
+            data?.data
+        } else {
+            cameraFile?.let { Uri.fromFile(it) }
+        }
+        if (uri == null) {
+            result.error("photo_read_failed", "No se encontró la fotografía.", null)
+            finishRequest()
+            return
+        }
+
+        // Leer, decodificar y comprimir puede tardar: se hace fuera del hilo
+        // principal y la respuesta a Flutter vuelve al hilo principal.
+        photoExecutor.execute {
+            val outcome = try {
+                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: throw IllegalStateException("No se pudo leer la fotografía.")
+                if (bytes.isEmpty()) {
+                    throw IllegalStateException("La fotografía seleccionada está vacía.")
+                }
+                Result.success(PhotoProcessor.process(bytes))
+            } catch (error: Throwable) {
+                Result.failure(error)
+            }
+            runOnUiThread {
+                outcome.fold(
+                    onSuccess = { result.success(it) },
+                    onFailure = { error ->
+                        val message = if (error is OutOfMemoryError) {
+                            "La foto es demasiado grande para procesarla."
+                        } else {
+                            "No se pudo procesar la fotografía."
+                        }
+                        result.error("photo_read_failed", message, error.message)
+                    },
+                )
+                finishRequest()
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        photoExecutor.shutdown()
+        super.onDestroy()
     }
 
     private fun finishRequest() {

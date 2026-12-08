@@ -1,7 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-final selectedTabProvider =
-    NotifierProvider<SelectedTabController, int>(SelectedTabController.new);
+final selectedTabProvider = NotifierProvider<SelectedTabController, int>(
+  SelectedTabController.new,
+);
 
 class SelectedTabController extends Notifier<int> {
   @override

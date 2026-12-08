@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/state/navigation_provider.dart';
-import '../core/theme/app_theme.dart';
 import '../core/widgets/app_navigation.dart';
 import '../features/home/presentation/home_screen.dart';
 import '../features/outfits/presentation/outfits_screen.dart';

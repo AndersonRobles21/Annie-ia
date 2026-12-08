@@ -12,6 +12,7 @@ class Outfit {
     required this.createdAt,
     this.favorite = false,
     this.rating = 0,
+    this.isDemo = false,
   });
 
   final String id;
@@ -22,6 +23,7 @@ class Outfit {
   final DateTime createdAt;
   final bool favorite;
   final int rating;
+  final bool isDemo;
 
   Outfit copyWith({
     String? id,
@@ -32,6 +34,7 @@ class Outfit {
     DateTime? createdAt,
     bool? favorite,
     int? rating,
+    bool? isDemo,
   }) {
     return Outfit(
       id: id ?? this.id,
@@ -42,6 +45,7 @@ class Outfit {
       createdAt: createdAt ?? this.createdAt,
       favorite: favorite ?? this.favorite,
       rating: rating ?? this.rating,
+      isDemo: isDemo ?? this.isDemo,
     );
   }
 }

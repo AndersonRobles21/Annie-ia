@@ -64,6 +64,19 @@ enum GarmentColor {
       value.computeLuminance() > 0.68 || this == white || this == beige;
 }
 
+/// Disponibilidad de una prenda; las sugerencias diarias solo usan las
+/// disponibles.
+enum GarmentStatus {
+  available('Disponible', Icons.check_circle_outline),
+  laundry('En lavandería', Icons.local_laundry_service_outlined),
+  lent('Prestada', Icons.handshake_outlined);
+
+  const GarmentStatus(this.label, this.icon);
+
+  final String label;
+  final IconData icon;
+}
+
 enum Season {
   spring('Primavera'),
   summer('Verano'),

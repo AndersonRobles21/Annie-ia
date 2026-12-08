@@ -4,3 +4,10 @@ pydantic-settings>=2.6,<3.0
 python-dotenv>=1.0,<2.0
 SQLAlchemy>=2.0,<3.0
 uvicorn>=0.30,<1.0
+# Cliente HTTP para el proveedor de IA (ya incluido en requirements-dev).
+httpx2>=2.16,<3.0
+# Base de datos (PostgreSQL de Supabase) y migraciones.
+psycopg[binary]>=3.2,<4.0
+alembic>=1.14,<2.0
+# Verificación de las sesiones de Supabase Auth (JWT firmados con ES256/RS256).
+pyjwt[crypto]>=2.10,<3.0

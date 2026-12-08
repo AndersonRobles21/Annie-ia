@@ -15,18 +15,6 @@ class AnnieProfile {
   final Set<StylePreference> styles;
   final Set<GarmentColor> favoriteColors;
 
-  static final demo = AnnieProfile(
-    name: 'Anderson Robles',
-    email: 'anderson@demo.annie',
-    memberSince: DateTime(2026, 3, 14),
-    styles: {StylePreference.minimal, StylePreference.classic},
-    favoriteColors: {
-      GarmentColor.beige,
-      GarmentColor.lavender,
-      GarmentColor.camel,
-    },
-  );
-
   AnnieProfile copyWith({
     String? name,
     String? email,

@@ -55,34 +55,66 @@ class _OutfitsScreenState extends ConsumerState<OutfitsScreen> {
                       eyebrow:
                           '${all.length} ${all.length == 1 ? 'combinación' : 'combinaciones'}',
                       title: 'Outfits',
-                    ),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: SegmentedButton<String>(
-                        segments: const [
-                          ButtonSegment(value: 'all', label: Text('Todos')),
-                          ButtonSegment(
-                            value: 'recommended',
-                            label: Text('Sugeridos'),
-                          ),
-                          ButtonSegment(value: 'mine', label: Text('Míos')),
-                          ButtonSegment(
-                            value: 'favorites',
-                            label: Text('Favoritos'),
-                          ),
-                        ],
-                        selected: {_tab},
-                        onSelectionChanged: (value) =>
-                            setState(() => _tab = value.first),
-                        showSelectedIcon: false,
+                      trailing: FilledButton.tonalIcon(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                        ),
+                        onPressed: () =>
+                            Navigator.of(context).pushNamed(AppRoutes.history),
+                        icon: const Icon(
+                          Icons.calendar_month_rounded,
+                          size: 18,
+                        ),
+                        label: const Text('Historial'),
                       ),
                     ),
-                    if (_tab == 'recommended') ...[
-                      const SizedBox(height: AppSpacing.md),
-                      const AnnieDemoBadge(
-                        label: 'Sugerencias ficticias de demostración',
-                      ),
-                    ],
+                    _OutfitsSummary(
+                      total: all.length,
+                      favorites: all.where((o) => o.favorite).length,
+                      suggested: all
+                          .where((o) => o.origin == OutfitOrigin.recommended)
+                          .length,
+                      onCreate: () =>
+                          Navigator.of(context)
+                              .pushNamed(AppRoutes.outfitBuilder),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    AnniePillTabs<String>(
+                      selected: _tab,
+                      onSelected: (value) => setState(() => _tab = value),
+                      tabs: [
+                        (
+                          value: 'all',
+                          label: 'Todos',
+                          icon: Icons.grid_view_rounded,
+                          count: all.length,
+                        ),
+                        (
+                          value: 'recommended',
+                          label: 'Sugeridos',
+                          icon: Icons.auto_awesome,
+                          count: all
+                              .where(
+                                (o) => o.origin == OutfitOrigin.recommended,
+                              )
+                              .length,
+                        ),
+                        (
+                          value: 'mine',
+                          label: 'Míos',
+                          icon: Icons.brush_outlined,
+                          count: all
+                              .where((o) => o.origin == OutfitOrigin.user)
+                              .length,
+                        ),
+                        (
+                          value: 'favorites',
+                          label: 'Favoritos',
+                          icon: Icons.favorite_rounded,
+                          count: all.where((o) => o.favorite).length,
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: AppSpacing.lg),
                   ],
                 ),
@@ -102,10 +134,8 @@ class _OutfitsScreenState extends ConsumerState<OutfitsScreen> {
                     _ => 'Aún no hay outfits',
                   },
                   message: switch (_tab) {
-                    'recommended' =>
-                      'Cuando tengas más prendas, ANNIE te propondrá combinaciones.',
-                    'mine' =>
-                      'Elige prendas de tu armario y guarda tu propia combinación.',
+                    'recommended' => 'Cuando tengas más prendas, ANNIE te propondrá combinaciones.',
+                    'mine' => 'Elige prendas de tu armario y guarda tu propia combinación.',
                     'favorites' =>
                       'Toca el corazón de un outfit para guardarlo aquí.',
                     _ => 'Combina prendas de tu armario para crear el primero.',
@@ -126,14 +156,18 @@ class _OutfitsScreenState extends ConsumerState<OutfitsScreen> {
                 sliver: SliverLayoutBuilder(
                   builder: (context, constraints) {
                     final width = constraints.crossAxisExtent;
-                    final columns = width >= 1024 ? 4 : width >= 600 ? 3 : 2;
+                    final columns = width >= 1024
+                        ? 4
+                        : width >= 600
+                        ? 3
+                        : 2;
                     return SliverGrid.builder(
                       itemCount: filtered.length,
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: columns,
-                        mainAxisSpacing: AppSpacing.xl,
-                        crossAxisSpacing: AppSpacing.regular,
-                        childAspectRatio: 0.78,
+                        mainAxisSpacing: AppSpacing.md,
+                        crossAxisSpacing: AppSpacing.md,
+                        childAspectRatio: 0.72,
                       ),
                       itemBuilder: (context, index) {
                         final outfit = filtered[index];
@@ -166,11 +200,23 @@ class _OutfitsScreenState extends ConsumerState<OutfitsScreen> {
         Positioned(
           right: AppSpacing.md,
           bottom: AppSpacing.md,
-          child: FloatingActionButton.extended(
-            onPressed: () =>
-                Navigator.of(context).pushNamed(AppRoutes.outfitBuilder),
-            icon: const Icon(Icons.add),
-            label: const Text('Crear outfit'),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: AppGradients.heroFor(context),
+              borderRadius: BorderRadius.circular(999),
+              boxShadow: AppShadows.glow(AppColors.rose),
+            ),
+            child: FloatingActionButton.extended(
+              heroTag: 'create-outfit',
+              backgroundColor: Colors.transparent,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              highlightElevation: 0,
+              onPressed: () =>
+                  Navigator.of(context).pushNamed(AppRoutes.outfitBuilder),
+              icon: const Icon(Icons.auto_awesome),
+              label: const Text('Crear outfit'),
+            ),
           ),
         ),
       ],
@@ -183,4 +229,149 @@ class _OutfitsScreenState extends ConsumerState<OutfitsScreen> {
     'favorites' => outfit.favorite,
     _ => true,
   };
+}
+
+/// Banner con el degradado de marca: resumen de la colección de outfits.
+class _OutfitsSummary extends StatelessWidget {
+  const _OutfitsSummary({
+    required this.total,
+    required this.favorites,
+    required this.suggested,
+    required this.onCreate,
+  });
+
+  final int total;
+  final int favorites;
+  final int suggested;
+  final VoidCallback onCreate;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final message = total == 0
+        ? 'Combina tus prendas y crea tu primer look.'
+        : favorites == 0
+        ? '¿Cuál te encanta? Marca tus favoritos con el corazón.'
+        : '¡Tienes $favorites ${favorites == 1 ? 'look favorito' : 'looks favoritos'}!';
+    return AnnieGradientBanner(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.style_rounded, color: Colors.white),
+              ),
+              const SizedBox(width: AppSpacing.regular),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Tu estilo',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        color: Colors.white,
+                        fontFamily: 'serif',
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      message,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: Colors.white.withValues(alpha: 0.88),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: [
+              _SummaryStat(
+                value: total,
+                label: 'Outfits',
+                icon: Icons.checkroom_rounded,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              _SummaryStat(
+                value: favorites,
+                label: 'Favoritos',
+                icon: Icons.favorite_rounded,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              _SummaryStat(
+                value: suggested,
+                label: 'De ANNIE',
+                icon: Icons.auto_awesome,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SummaryStat extends StatelessWidget {
+  const _SummaryStat({
+    required this.value,
+    required this.label,
+    required this.icon,
+  });
+
+  final int value;
+  final String label;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.regular,
+          vertical: AppSpacing.sm + 2,
+        ),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 15, color: Colors.white),
+                const SizedBox(width: 4),
+                Text(
+                  '$value',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: Colors.white.withValues(alpha: 0.85),
+                letterSpacing: 0.2,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

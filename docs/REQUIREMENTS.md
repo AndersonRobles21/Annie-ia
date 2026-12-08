@@ -8,8 +8,8 @@
 - SQLAlchemy y Alembic sobre PostgreSQL de Supabase (desde la fase 2).
 - Supabase Auth en la app con verificación de JWT en el backend; Supabase
   Storage privado con RLS y subida directa desde la app. Todavía no integrados.
-- DeepSeek (`deepseek-flash`) como proveedor inicial de IA, detrás de una capa
-  de abstracción del backend.
+- Gemini (nivel gratuito) como proveedor de IA, detrás de una capa de
+  abstracción del backend.
 - Pruebas móviles con Flutter Test y backend con Pytest.
 
 ## Requisitos transversales
@@ -44,8 +44,7 @@
 - Categorías de prendas, filtros y paginación del armario.
 - Calidad y explicación esperadas de las recomendaciones.
 - Alcance visual y opciones del avatar.
-- Costos, condiciones de uso y retención de datos de DeepSeek; salida JSON con
-  imágenes.
+- Cuotas del nivel gratuito de Gemini y uso de datos por parte de Google.
 - Conservar o no la foto original además de las variantes comprimidas.
 - Clima en las recomendaciones: el prototipo (`annie-design/`) lo pide de forma
   manual. Obtenerlo automáticamente requiere elegir un proveedor meteorológico

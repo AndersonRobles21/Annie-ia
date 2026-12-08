@@ -14,11 +14,7 @@ const _destinations = [
     icon: Icons.auto_awesome_outlined,
     selected: Icons.auto_awesome,
   ),
-  (
-    label: 'Perfil',
-    icon: Icons.person_outline,
-    selected: Icons.person,
-  ),
+  (label: 'Perfil', icon: Icons.person_outline, selected: Icons.person),
 ];
 
 class AnnieBottomNavigation extends StatelessWidget {
@@ -36,37 +32,54 @@ class AnnieBottomNavigation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return SafeArea(
-      top: false,
-      child: Container(
-        height: 72,
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerLowest,
-          border: Border(top: BorderSide(color: colors.outlineVariant)),
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLowest,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppRadius.xl),
         ),
-        child: Row(
-          children: [
-            for (var index = 0; index < _destinations.length; index++)
-              if (index == 2) ...[
-                Expanded(
-                  child: _AddNavigationItem(onAdd: onAdd, wide: false),
-                ),
-                Expanded(
-                  child: _NavigationDestination(
-                    destination: _destinations[index],
-                    selected: selectedIndex == index,
-                    onTap: () => onSelected(index),
+        border: dark
+            ? Border(top: BorderSide(color: colors.outlineVariant))
+            : null,
+        boxShadow: [
+          BoxShadow(
+            color: dark
+                ? Colors.black.withValues(alpha: 0.4)
+                : AppColors.hero.withValues(alpha: 0.10),
+            blurRadius: 24,
+            offset: const Offset(0, -4),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 72,
+          child: Row(
+            children: [
+              for (var index = 0; index < _destinations.length; index++)
+                if (index == 2) ...[
+                  Expanded(
+                    child: _AddNavigationItem(onAdd: onAdd, wide: false),
                   ),
-                ),
-              ] else
-                Expanded(
-                  child: _NavigationDestination(
-                    destination: _destinations[index],
-                    selected: selectedIndex == index,
-                    onTap: () => onSelected(index),
+                  Expanded(
+                    child: _NavigationDestination(
+                      destination: _destinations[index],
+                      selected: selectedIndex == index,
+                      onTap: () => onSelected(index),
+                    ),
                   ),
-                ),
-          ],
+                ] else
+                  Expanded(
+                    child: _NavigationDestination(
+                      destination: _destinations[index],
+                      selected: selectedIndex == index,
+                      onTap: () => onSelected(index),
+                    ),
+                  ),
+            ],
+          ),
         ),
       ),
     );
@@ -98,12 +111,16 @@ class AnnieNavigationRail extends StatelessWidget {
       child: Column(
         children: [
           const SizedBox(height: AppSpacing.xl),
-          Text(
-            'ANNIE',
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: colors.primary,
-              letterSpacing: 1.4,
-              fontFamily: 'serif',
+          ShaderMask(
+            shaderCallback: (bounds) => AppGradients.hero.createShader(bounds),
+            child: Text(
+              'ANNIE',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                color: Colors.white,
+                letterSpacing: 1.6,
+                fontFamily: 'serif',
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
@@ -148,15 +165,18 @@ class _NavigationDestination extends StatelessWidget {
         child: SizedBox(
           width: wide ? 96 : null,
           height: wide ? 72 : 72,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+          child: _ShrinkToFit(
             children: [
-              Container(
-                width: 60,
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                width: selected ? 60 : 44,
                 height: 32,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: selected ? colors.primaryContainer : Colors.transparent,
+                  color: selected
+                      ? colors.primaryContainer
+                      : Colors.transparent,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Icon(
@@ -170,10 +190,10 @@ class _NavigationDestination extends StatelessWidget {
                 destination.label,
                 maxLines: 1,
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: foreground,
+                  color: selected ? colors.primary : foreground,
                   fontSize: 11,
                   letterSpacing: 0,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                 ),
               ),
             ],
@@ -199,33 +219,38 @@ class _AddNavigationItem extends StatelessWidget {
       child: InkWell(
         onTap: onAdd,
         child: SizedBox(
-          height: 72,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+          // En la barra lateral el botón mide 56 px: con el texto necesita
+          // 76 px, así que 72 px desbordaba.
+          height: wide ? 80 : 72,
+          child: _ShrinkToFit(
             children: [
               Container(
-                width: wide ? 56 : 44,
-                height: wide ? 56 : 36,
+                width: wide ? 56 : 48,
+                height: wide ? 56 : 38,
                 decoration: BoxDecoration(
-                  color: colors.primary,
-                  borderRadius: BorderRadius.circular(AppRadius.md),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.hero.withValues(alpha: 0.16),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
+                  gradient: AppGradients.heroFor(context),
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                  boxShadow: AppShadows.glow(AppColors.rose),
                 ),
-                child: Icon(Icons.add, color: colors.onPrimary, size: 24),
+                child: const Icon(
+                  Icons.add_rounded,
+                  color: Colors.white,
+                  size: 26,
+                ),
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
                 'Agregar',
+                // Una sola línea: en celulares angostos o con letra grande
+                // se partía en dos y desbordaba la barra.
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.fade,
                 style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: colors.primary,
                   fontSize: 11,
                   letterSpacing: 0,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
@@ -234,4 +259,20 @@ class _AddNavigationItem extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Icono y texto centrados que se encogen si no caben. En Chrome la ventana
+/// arranca casi sin tamaño (≈1 px) y la columna desbordaba ~50 px en debug.
+class _ShrinkToFit extends StatelessWidget {
+  const _ShrinkToFit({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Column(mainAxisSize: MainAxisSize.min, children: children),
+    ),
+  );
 }
